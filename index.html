@@ -315,7 +315,7 @@
     }
     .reveal.visible {
       opacity: 1;
-      transform: translateY(0);
+      transform: none;
     }
     @media (prefers-reduced-motion: reduce) {
       .reveal { opacity: 1; transform: none; transition: none; }
@@ -1448,7 +1448,7 @@
       <div class="orbit-col">
         <div class="orbit-frame">
           <div class="orbit-controls">
-            <button id="orbit-vec-btn" type="button" class="btn-ghost mono">Vectors: On</button>
+            <button id="orbit-vec-btn" type="button" class="btn-ghost mono">Trails: On</button>
             <button id="orbit-mode-btn" type="button" class="btn-ghost mono">Mode: Kepler</button>
             <button id="orbit-pause-btn" type="button" class="btn-ghost mono">Pause</button>
           </div>
@@ -2235,9 +2235,41 @@
         kCtx.moveTo(12, cy); kCtx.lineTo(w - 12, cy);
         kCtx.stroke();
 
-        // Central focus
+        // Central star focus: Breathing Corona + 4-Pointed Diffraction Spikes
+        const pulse = Date.now() * 0.0022;
+        const coronaR = 13 + Math.sin(pulse) * 2.5;
+        const coronaAlpha = 0.22 + Math.sin(pulse) * 0.08;
+        const starGrad = kCtx.createRadialGradient(cx, cy, 1, cx, cy, coronaR + 6);
+        starGrad.addColorStop(0, isDark ? "rgba(125, 211, 252, 0.45)" : "rgba(29, 78, 216, 0.28)");
+        starGrad.addColorStop(1, "transparent");
         kCtx.beginPath();
-        kCtx.arc(cx, cy, 5, 0, Math.PI * 2);
+        kCtx.arc(cx, cy, coronaR + 6, 0, Math.PI * 2);
+        kCtx.fillStyle = starGrad;
+        kCtx.fill();
+
+        kCtx.beginPath();
+        kCtx.arc(cx, cy, coronaR, 0, Math.PI * 2);
+        kCtx.strokeStyle = isDark ? `rgba(125, 211, 252, ${coronaAlpha})` : `rgba(29, 78, 216, ${coronaAlpha})`;
+        kCtx.lineWidth = 1;
+        kCtx.stroke();
+
+        const spikeLen = 19;
+        const spikeCol = isDark ? "rgba(236, 238, 242, 0.78)" : "rgba(20, 21, 26, 0.72)";
+        const spikeFade = "transparent";
+        // Horizontal spike
+        const hg = kCtx.createLinearGradient(cx - spikeLen, cy, cx + spikeLen, cy);
+        hg.addColorStop(0, spikeFade); hg.addColorStop(0.5, spikeCol); hg.addColorStop(1, spikeFade);
+        kCtx.beginPath(); kCtx.moveTo(cx - spikeLen, cy); kCtx.lineTo(cx + spikeLen, cy);
+        kCtx.strokeStyle = hg; kCtx.lineWidth = 1.2; kCtx.stroke();
+        // Vertical spike
+        const vg = kCtx.createLinearGradient(cx, cy - spikeLen, cx, cy + spikeLen);
+        vg.addColorStop(0, spikeFade); vg.addColorStop(0.5, spikeCol); vg.addColorStop(1, spikeFade);
+        kCtx.beginPath(); kCtx.moveTo(cx, cy - spikeLen); kCtx.lineTo(cx, cy + spikeLen);
+        kCtx.strokeStyle = vg; kCtx.lineWidth = 1.2; kCtx.stroke();
+
+        // Bright core
+        kCtx.beginPath();
+        kCtx.arc(cx, cy, 3.8, 0, Math.PI * 2);
         kCtx.fillStyle = isDark ? "#eceef2" : "#14151a";
         kCtx.fill();
 
@@ -2270,24 +2302,27 @@
           if (isHot) hovered = b;
 
           if (showVectors) {
-            const dth = 0.04;
-            const nTheta = b.theta + dth;
+            const ratio = (b.a * scale) / Math.max(20, pos.r);
+            const trailSpan = Math.min(0.9, Math.max(0.22, 0.36 * ratio * ratio));
+            const steps = 12;
             const na = b.a * scale;
-            const nr = (na * (1 - b.e * b.e)) / (1 + b.e * Math.cos(nTheta));
-            const nx0 = nr * Math.cos(nTheta);
-            const ny0 = nr * Math.sin(nTheta);
-            const nx = cx + nx0 * Math.cos(b.tilt) - ny0 * Math.sin(b.tilt);
-            const ny = cy + nx0 * Math.sin(b.tilt) + ny0 * Math.cos(b.tilt);
-            const vx = nx - pos.x;
-            const vy = ny - pos.y;
-            const vlen = Math.hypot(vx, vy) || 1;
-            const arrowLen = Math.min(24, Math.max(10, 14 * ((b.a * scale) / Math.max(20, pos.r))));
-            kCtx.beginPath();
-            kCtx.moveTo(pos.x, pos.y);
-            kCtx.lineTo(pos.x + (vx / vlen) * arrowLen, pos.y + (vy / vlen) * arrowLen);
-            kCtx.strokeStyle = isDark ? "rgba(125, 211, 252, 0.65)" : "rgba(29, 78, 216, 0.65)";
-            kCtx.lineWidth = 1.2;
-            kCtx.stroke();
+            for (let k = 0; k < steps; k++) {
+              const t0 = b.theta - trailSpan * (1 - k / steps);
+              const t1 = b.theta - trailSpan * (1 - (k + 1) / steps);
+              const r0 = (na * (1 - b.e * b.e)) / (1 + b.e * Math.cos(t0));
+              const r1 = (na * (1 - b.e * b.e)) / (1 + b.e * Math.cos(t1));
+              const x0 = cx + r0 * Math.cos(t0) * Math.cos(b.tilt) - r0 * Math.sin(t0) * Math.sin(b.tilt);
+              const y0 = cy + r0 * Math.cos(t0) * Math.sin(b.tilt) + r0 * Math.sin(t0) * Math.cos(b.tilt);
+              const x1 = cx + r1 * Math.cos(t1) * Math.cos(b.tilt) - r1 * Math.sin(t1) * Math.sin(b.tilt);
+              const y1 = cy + r1 * Math.cos(t1) * Math.sin(b.tilt) + r1 * Math.sin(t1) * Math.cos(b.tilt);
+              const alpha = ((k + 1) / steps) * 0.8;
+              kCtx.beginPath();
+              kCtx.moveTo(x0, y0);
+              kCtx.lineTo(x1, y1);
+              kCtx.strokeStyle = isDark ? `rgba(125, 211, 252, ${alpha})` : `rgba(29, 78, 216, ${alpha})`;
+              kCtx.lineWidth = 1.8;
+              kCtx.stroke();
+            }
           }
 
           kCtx.beginPath();
@@ -2352,7 +2387,7 @@
       });
       vecBtn.addEventListener("click", () => {
         showVectors = !showVectors;
-        vecBtn.textContent = showVectors ? "Vectors: On" : "Vectors: Off";
+        vecBtn.textContent = showVectors ? "Trails: On" : "Trails: Off";
       });
       modeBtn.addEventListener("click", () => {
         orbitMode = (orbitMode + 1) % 3;
@@ -2403,8 +2438,14 @@
           const act = item.querySelector(".cat-action");
           if (act) act.textContent = (!isMobileViewport() && on) ? "Active •" : "Inspect →";
         });
-        if (activeItem && projectSheet && activeItem.nextElementSibling !== projectSheet) {
-          activeItem.after(projectSheet);
+        if (projectSheet) {
+          if (isMobileViewport()) {
+            if (projectSheet.parentElement !== document.body) {
+              document.body.appendChild(projectSheet);
+            }
+          } else if (activeItem && activeItem.nextElementSibling !== projectSheet) {
+            activeItem.after(projectSheet);
+          }
         }
       }
 
